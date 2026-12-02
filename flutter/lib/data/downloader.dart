@@ -107,12 +107,28 @@ class MediaDownloader {
     dest.parent.createSync(recursive: true);
     File file;
     try {
-      file = await net.save(
-        url,
-        dest,
-        referer: extractor.refererFor(url),
-        onProgress: (value) => onProgress(value * 0.88),
-      );
+      Future<File> save(String userAgent) => net.save(
+            url,
+            dest,
+            referer: extractor.refererFor(url),
+            userAgent: userAgent,
+            onProgress: (value) => onProgress(value * 0.88),
+          );
+      if (media.platform == PlatformId.facebook) {
+        // Facebook's video CDN throttles browser user-agents but not the
+        // link-preview crawler, so try that first.
+        try {
+          file = await save(NetHints.facebookUa);
+        } on PausedException {
+          rethrow;
+        } on CancelledException {
+          rethrow;
+        } catch (_) {
+          file = await save(NetHints.mobileUa);
+        }
+      } else {
+        file = await save(NetHints.mobileUa);
+      }
     } on PausedException {
       throw PausedException(
         paths: dest.existsSync() ? [dest.path] : const [],
